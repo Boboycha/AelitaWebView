@@ -1,0 +1,9 @@
+**/bin/
+**/build/
+/.deps/
+*.dproj.local
+*.identcache
+*.stat
+*.res
+__history/
+__recovery/

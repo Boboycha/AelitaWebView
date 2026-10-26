@@ -1,0 +1,6 @@
+/bin/
+/build/
+*.dproj.local
+*.identcache
+*.stat
+*.res

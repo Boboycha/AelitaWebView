@@ -1,0 +1,14 @@
+object MainForm: TMainForm
+  Caption = 'Aelita - Linux Button Smoke'
+  ClientHeight = 240
+  ClientWidth = 420
+  Position = ScreenCenter
+  object TestButton: TButton
+    Align = Center
+    Size.Width = 200.000000000000000000
+    Size.Height = 56.000000000000000000
+    Size.PlatformDefault = False
+    Text = 'Click me'
+    OnClick = TestButtonClick
+  end
+end
