@@ -39,3 +39,7 @@ FMXLinux 1.78 предоставляет `FormToHandle`, `TLinuxWindowHandle.Nat
 - Зафиксировать владение host-контейнером отдельно от жизненного цикла движка; `IBrowserEngine` не должен зависеть от FMX.
 
 Справка: [распространение WebView2Loader](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution), [асинхронный JavaScript WebKitGTK 4.1](https://www.webkitgtk.org/reference/webkit2gtk/stable/method.WebView.evaluate_javascript.html).
+
+## Дополнение: lifecycle
+
+Автоматический тест на Rocky прошёл 20 циклов создания/уничтожения WebView, три одновременные страницы, ошибки JS и callback после уничтожения. Начальный Core проверен на Windows и Linux. Подробности и оставшиеся ограничения: [проверки жизненного цикла](../development/lifecycle-tests.md). Ранние замечания выше о непроверенном teardown уточняются этими результатами; визуальные проверки и контроль утечек остаются открытыми.

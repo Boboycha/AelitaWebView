@@ -12,8 +12,10 @@ type
     FView, FContainer: Pointer;
     FLoadSignal, FErrorSignal: NativeUInt;
     FLayout: Boolean;
+    FNavigationFailed: Boolean;
     FOnStart, FOnFinish, FOnFail: TNotifyEvent;
     procedure UpdateBounds;
+    procedure RequireReady;
   protected
     procedure Resize; override;
     procedure Move; override;
@@ -26,7 +28,8 @@ type
     procedure GoForward;
     procedure Reload;
     procedure Stop;
-    procedure EvaluateJavaScript(const Script: string);
+    procedure EvaluateJavaScript(const Script: string;
+      const Callback: TProc<string, string> = nil);
     property OnDidStartLoad: TNotifyEvent read FOnStart write FOnStart;
     property OnDidFinishLoad: TNotifyEvent read FOnFinish write FOnFinish;
     property OnDidFailLoadWithError: TNotifyEvent read FOnFail write FOnFail;
@@ -46,6 +49,7 @@ type
   PScriptData = ^TScriptData;
   TScriptData = record
     LogPath: string;
+    Callback: TProc<string, string>;
   end;
 
 var
@@ -132,8 +136,16 @@ var Host: TWebKit41;
 begin
   try
     Host := TWebKit41(Data);
-    if (Event=0) and Assigned(Host.FOnStart) then Host.FOnStart(Host);
-    if (Event=3) and Assigned(Host.FOnFinish) then Host.FOnFinish(Host);
+    case Event of
+      0:
+        begin
+          Host.FNavigationFailed := False;
+          if Assigned(Host.FOnStart) then Host.FOnStart(Host);
+        end;
+      3:
+        if not Host.FNavigationFailed and Assigned(Host.FOnFinish) then
+          Host.FOnFinish(Host);
+    end;
   except
     // Delphi exceptions must not cross the GLib ABI.
   end;
@@ -146,6 +158,7 @@ begin
   Result := 1;
   try
     Host := TWebKit41(Data);
+    Host.FNavigationFailed := True;
     if Assigned(Host.FOnFail) then Host.FOnFail(Host);
   except
   end;
@@ -157,34 +170,62 @@ var
   Error: PGError;
   Value: Pointer;
   JSON: PAnsiChar;
-  S: string;
+  S, ResultJSON, ErrorText: string;
+  Callback: TProc<string, string>;
 begin
   State := PScriptData(Data);
   Error := nil;
   Value := nil;
   JSON := nil;
+  Callback := State.Callback;
   try
     try
       Value := webkit_web_view_evaluate_javascript_finish(Source, Async, Error);
       if Error <> nil then
-        S := 'JS error code=' + IntToStr(Error.Code)
+      begin
+        ErrorText := 'JavaScriptFailed: native code=' + IntToStr(Error.Code);
+        S := ErrorText;
+      end
       else if Value <> nil then
       begin
         JSON := jsc_value_to_json(Value, 0);
-        if JSON <> nil then S := 'JS result=' + UTF8ToString(JSON)
-        else S := 'JS result is not JSON serializable';
+        if JSON <> nil then
+        begin
+          ResultJSON := UTF8ToString(JSON);
+          S := 'JS result=' + ResultJSON;
+        end
+        else
+        begin
+          ErrorText := 'JavaScriptResultNotSerializable';
+          S := ErrorText;
+        end;
       end
-      else S := 'JS returned no value';
-      TFile.AppendAllText(State.LogPath, S + sLineBreak, TEncoding.UTF8);
+      else
+      begin
+        ErrorText := 'JavaScriptFailed: no value';
+        S := ErrorText;
+      end;
+      try
+        TFile.AppendAllText(State.LogPath, S + sLineBreak, TEncoding.UTF8);
+      except
+        // Diagnostic I/O must not suppress completion.
+      end;
     finally
       if JSON <> nil then g_free(JSON);
       if Value <> nil then g_object_unref(Value);
       if Error <> nil then g_error_free(Error);
       Dispose(State);
     end;
+    if Assigned(Callback) then Callback(ResultJSON, ErrorText);
   except
     // State contains no form reference and is safe after host destruction.
   end;
+end;
+
+procedure TWebKit41.RequireReady;
+begin
+  if FView = nil then
+    raise EInvalidOperation.Create('EngineNotReady: WebKit view is not initialized');
 end;
 
 procedure TWebKit41.Initialize;
@@ -241,22 +282,25 @@ begin inherited; UpdateBounds; end;
 procedure TWebKit41.Move;
 begin inherited; UpdateBounds; end;
 procedure TWebKit41.Navigate(const URL: string);
-begin webkit_web_view_load_uri(FView,PAnsiChar(UTF8String(URL))); end;
+begin RequireReady; webkit_web_view_load_uri(FView,PAnsiChar(UTF8String(URL))); end;
 procedure TWebKit41.LoadFromStrings(const HTML, BaseURL: string);
-begin webkit_web_view_load_html(FView,PAnsiChar(UTF8String(HTML)),PAnsiChar(UTF8String(BaseURL))); end;
+begin RequireReady; webkit_web_view_load_html(FView,PAnsiChar(UTF8String(HTML)),PAnsiChar(UTF8String(BaseURL))); end;
 procedure TWebKit41.GoBack;
-begin webkit_web_view_go_back(FView); end;
+begin RequireReady; webkit_web_view_go_back(FView); end;
 procedure TWebKit41.GoForward;
-begin webkit_web_view_go_forward(FView); end;
+begin RequireReady; webkit_web_view_go_forward(FView); end;
 procedure TWebKit41.Reload;
-begin webkit_web_view_reload(FView); end;
+begin RequireReady; webkit_web_view_reload(FView); end;
 procedure TWebKit41.Stop;
-begin webkit_web_view_stop_loading(FView); end;
-procedure TWebKit41.EvaluateJavaScript(const Script: string);
+begin RequireReady; webkit_web_view_stop_loading(FView); end;
+procedure TWebKit41.EvaluateJavaScript(const Script: string;
+  const Callback: TProc<string, string>);
 var Data: PScriptData;
 begin
+  RequireReady;
   New(Data);
   Data.LogPath := TPath.Combine(TPath.GetHomePath,'AelitaWebViewProbe.log');
+  Data.Callback := Callback;
   webkit_web_view_evaluate_javascript(FView,PAnsiChar(UTF8String(Script)),-1,
     nil,nil,nil,@ScriptFinished,Data);
 end;

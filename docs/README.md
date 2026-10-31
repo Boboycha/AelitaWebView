@@ -6,6 +6,7 @@
 - [Правила работы над проектом](../AGENTS.md) — инструкции для разработки; файл находится в корне проекта.
 - [Тестовое приложение с одной кнопкой](development/linux-button-smoke.md) — проект FMX, порядок сборки и фактический статус проверки Linux64.
 - [Нативный WebView: прототип](development/native-webview-probe.md) — сборка и проверки WebView2/WebKitGTK.
+- [Проверки жизненного цикла и операций](development/lifecycle-tests.md) — тесты WebKitGTK и базовый контракт завершения/отмены JS.
 - [ADR 0001: исследование интеграций](architecture/0001-native-integration-spikes.md) — проверенные факты, решения и открытые риски перед SDK.
 
 ## Разделы
