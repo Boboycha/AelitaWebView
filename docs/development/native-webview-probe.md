@@ -1,6 +1,29 @@
 # NativeWebViewProbe
 
-[Проект Delphi](../../examples/NativeWebViewProbe/NativeWebViewProbe.dproj) проверяет встраивание системного браузера в FMX. Это developer-only PoC, не SDK и не браузер для повседневного использования: политики разрешений, внешних схем, всплывающих окон и bridge из ТЗ ещё не реализованы.
+[Пример](../../examples/NativeWebViewProbe/NativeWebViewProbe.dproj) проверяет общий компонент. Используйте доверенные тестовые страницы. Политики разрешений, внешних схем и всплывающих окон ещё не реализованы.
+
+## Палитра Delphi
+
+Закройте IDE. В корне проекта выполните в PowerShell для RAD Studio 37.0
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\packages\Build-Delphi.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\packages\Install-Delphi.ps1
+```
+
+Установщик регистрирует пакеты Win32 и Win64 в текущем профиле и добавляет исходники для Win32, Win64, Linux64 и OSXARM64. Для снятия регистрации и удаления добавленных путей повторите вторую команду с параметром `-Uninstall`. Файлы пакетов останутся в `%LOCALAPPDATA%\AelitaWebView\Delphi37`.
+
+Откройте форму FireMonkey, выберите Aelita → TAelitaWebView, задайте Align = Client и URL = example.com. Сохраните и переоткройте форму. При AutoInitialize = True движок запускается во время выполнения после загрузки формы. В конструкторе веб-страница не загружается. Для Windows рядом с EXE нужен WebView2Loader.dll разрядности приложения, на машине требуется WebView2 Runtime.
+
+## Адресная строка
+
+В примере нажмите Enter или Navigate. Адреса example.com, localhost:8443 и [::1]:8443 получают схему HTTPS. Путь, параметры и фрагмент сохраняются. Если сервер обслуживает только HTTP, введите http://localhost:8080 явно. Пример показывает предупреждение для такого запроса. Автоматического понижения до HTTP нет. URL хранит последний запрошенный адрес, переходы по ссылкам и перенаправления не синхронизируются с полем. Проверка ввода не фильтрует переходы внутри страниц.
+
+## Жизненный цикл
+
+В коде создайте TAelitaWebView в потоке UI, назначьте Parent, Align и обработчики, затем вызовите Initialize. Адрес URL можно задать заранее. Доступны OnReady, OnNavigationStarted, OnNavigationFinished и OnError. После готовности используйте LoadHTML, Navigate, GoBack, GoForward, Reload и Stop. Прямой вызов Engine.SetEvents заменяет обработчики компонента. Освобождение компонента закрывает движок.
+
+ExecuteJavaScript принимает выражение с результатом, сериализуемым в JSON. Сохраните возвращённый IBrowserOperation для Cancel. Отмена завершает callback один раз, выполнение в движке может продолжаться. При закрытии возможен callback отмены, избегайте захвата уничтожаемой формы. WebView2 может вернуть null при исключении. Поддержка произвольной последовательности инструкций на macOS пока не заявлена.
 
 ## Windows
 
@@ -31,7 +54,7 @@ paclient --put=examples\NativeWebViewProbe\bin\Linux64\Release\NativeWebViewProb
 
 Проверено: Linux64/Release компилируется с FMXLinux для Delphi 12.3 и существующим SDK Rocky 9.7. Линкер выдаёт H2596 в старом `libc_nonshared.a`. Импорт SDK Rocky 10.2 ещё требуется. На Rocky установлен WebKitGTK `2.50.4-2.el10_2` (ABI 4.1) из EPEL; [скрипт установки](../../scripts/linux/install-rocky-webkit.sh) воспроизводит установку зависимостей.
 
-Штатный WebBrowser FMXLinux 1.78 ищет ABI 4.0 и не обнаруживает установленный ABI 4.1. Поэтому Linux-ветка использует собственный экспериментальный [Probe.WebKit41.pas](../../examples/NativeWebViewProbe/Probe.WebKit41.pas): динамическая загрузка GTK3/WebKitGTK 4.1, размещение в GTK-контейнере FMXLinux и асинхронный JS через нативный API. Подмена библиотек symlink не применяется.
+Linux использует экспериментальный [TWebKit41](../../src/Platforms/Aelita.WebView.WebKit41.pas) с динамической загрузкой GTK3 и WebKitGTK 4.1. Он размещает WebView в GTK-контейнере FMXLinux.
 
 Запуск на Rocky подтверждён журналом: `Native browser created`, `Navigation started`, `Navigation completed`, затем `JS result={"hasElement":true,"title":"Aelita probe","value":42}`. Процесс остался `active`. Сеанс GNOME — Wayland с доступным XWayland; конкретный backend WebView отдельно не подтверждён. Есть предупреждение EGL/DRI3 об ускорении. Визуальный ввод, resize и закрытие пока не подтверждены.
 

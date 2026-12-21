@@ -9,6 +9,7 @@
     <Base>true</Base>
     <Config Condition="'$(Config)'==''">Release</Config>
     <Platform Condition="'$(Platform)'==''">Win64</Platform>
+    <DCC_UnitSearchPath>..\..\src\Core;..\..\src\Platforms;..\..\src\FMX;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
     <DCC_Namespace>System;Xml;Data;Datasnap;Web;Soap</DCC_Namespace>
     <DCC_DcuOutput>.\build\$(Platform)\$(Config)</DCC_DcuOutput>
     <DCC_ExeOutput>.\bin\$(Platform)\$(Config)</DCC_ExeOutput>
@@ -33,7 +34,7 @@
     <Borland.ProjectType>Application</Borland.ProjectType>
     <BorlandProject>
       <Delphi.Personality><Source><Source Name="MainSource">NativeWebViewProbe.dpr</Source></Source></Delphi.Personality>
-      <Platforms><Platform value="Linux64">True</Platform><Platform value="Win64">True</Platform></Platforms>
+      <Platforms><Platform value="OSXARM64">True</Platform><Platform value="Linux64">True</Platform><Platform value="Win64">True</Platform></Platforms>
     </BorlandProject>
     <ProjectFileVersion>12</ProjectFileVersion>
   </ProjectExtensions>

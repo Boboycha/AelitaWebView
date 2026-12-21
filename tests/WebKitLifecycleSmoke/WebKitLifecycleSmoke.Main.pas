@@ -4,7 +4,7 @@ interface
 
 uses
   System.Classes, System.SysUtils, System.Diagnostics,
-  FMX.Forms, FMX.Types, Probe.WebKit41;
+  FMX.Forms, FMX.Types, Aelita.WebView.WebKit41;
 
 type
   IResults = interface

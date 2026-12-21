@@ -1,6 +1,10 @@
 # AelitaWebView
 
-Delphi SDK для системных WebView и будущий Aelita Browser. Проект находится на этапе технических прототипов и начального Core; публичный интерфейс движка ещё не реализован.
+Delphi SDK для системных WebView и будущий Aelita Browser. Первый общий [IBrowserEngine](src/Core/Aelita.WebView.Engine.pas) подключён к [TAelitaWebView](src/FMX/Aelita.WebView.FMX.pas). Пример создаёт компонент в коде. Для конструктора форм доступен [пакет Delphi](docs/development/native-webview-probe.md#палитра-delphi).
+
+## Проверка общего компонента 21.12.2026
+
+Delphi 37.0 собрал NativeWebViewProbe для Win64, OSXARM64 и Linux64. На Windows пройдены запуск, загрузка HTML, получение JSON с value=42 и hasElement=true, закрытие окна и CoreOperationsSmoke. На macOS 27.3 пользователь подтвердил запуск общего компонента. Журнал подтвердил готовность движка, завершение навигации и возврат JSON с value=42 и hasElement=true. На Rocky Linux 9.9 x86-64 с WebKitGTK 2.54.3 (ABI 4.0, сборка с -DAELITA_WEBKIT40) пользователь подтвердил работу общего компонента. Журнал подтвердил загрузку страницы и JSON с value=42 и hasElement=true. По умолчанию Linux использует ABI 4.1. Совместимость с Delphi 12.3 требует отдельной проверки.
 
 - [Документация](docs/README.md)
 - [Техническое задание](docs/requirements/TZ.md)

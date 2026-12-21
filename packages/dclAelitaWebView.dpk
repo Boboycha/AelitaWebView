@@ -1,0 +1,16 @@
+package dclAelitaWebView;
+
+{$DESIGNONLY}
+{$DESCRIPTION 'Aelita WebView for FireMonkey'}
+requires rtl, fmx, designide;
+
+contains
+  Aelita.WebView.Register in 'Aelita.WebView.Register.pas',
+  Aelita.WebView.Address in '..\src\Core\Aelita.WebView.Address.pas',
+  Aelita.WebView.Engine in '..\src\Core\Aelita.WebView.Engine.pas',
+  Aelita.WebView.Errors in '..\src\Core\Aelita.WebView.Errors.pas',
+  Aelita.WebView.Operations in '..\src\Core\Aelita.WebView.Operations.pas',
+  Aelita.WebView.Types in '..\src\Core\Aelita.WebView.Types.pas',
+  Aelita.WebView.FMX in '..\src\FMX\Aelita.WebView.FMX.pas',
+  Aelita.WebView.Desktop in '..\src\Platforms\Aelita.WebView.Desktop.pas';
+end.

@@ -5,34 +5,29 @@ interface
 uses
   System.Classes, System.SysUtils, System.IOUtils, System.UITypes,
   FMX.Types, FMX.Controls, FMX.Forms, FMX.Layouts, FMX.StdCtrls,
-  FMX.Edit, FMX.WebBrowser
-{$IFDEF LINUX}
-  , Probe.WebKit41
-{$ENDIF}
-  ;
+  FMX.Edit, Aelita.WebView.FMX, Aelita.WebView.Address, Aelita.WebView.Types;
 
 type
   TProbeForm = class(TForm)
   private
-{$IFDEF LINUX}
-    FBrowser: TWebKit41;
-{$ELSE}
-    FBrowser: TWebBrowser;
-{$ENDIF}
+    FBrowser: TAelitaWebView;
     FAddress: TEdit;
-    FStatus: TLabel;
+    FStatus, FWarning: TLabel;
     FTimer: TTimer;
     FLogPath: string;
     FLoaded: Boolean;
-    FReadyTicks: Integer;
     FAutoScript: Boolean;
+    procedure AddressKeyDown(Sender: TObject; var Key: Word; var KeyChar: WideChar;
+      Shift: TShiftState);
+    procedure OpenAddress;
+    procedure Ready(Sender: TObject);
     procedure AddButton(const AParent: TFmxObject; const AText: string;
       ATag: Integer);
     procedure ActionClick(Sender: TObject);
     procedure FirstTick(Sender: TObject);
     procedure Started(Sender: TObject);
     procedure Finished(Sender: TObject);
-    procedure Failed(Sender: TObject);
+    procedure Failed(Sender: TObject; const Error: TBrowserError);
     procedure Log(const AText: string);
     procedure LoadTestPage;
     procedure RunTestScript;
@@ -45,48 +40,6 @@ var
   ProbeForm: TProbeForm;
 
 implementation
-
-uses
-{$IFDEF MSWINDOWS}
-  System.Win.ComObj, Winapi.Windows, Winapi.ActiveX, Winapi.EdgeUtils, Winapi.WebView2,
-  FMX.WebBrowser.Win;
-{$ELSE}
-  FMUX.Api;
-{$ENDIF}
-
-{$IFDEF MSWINDOWS}
-type
-  TScriptResult = class(TInterfacedObject, ICoreWebView2ExecuteScriptCompletedHandler)
-  private
-    FPath: string;
-  public
-    constructor Create(const APath: string);
-    function Invoke(errorCode: HResult; resultObjectAsJson: PWideChar): HResult; stdcall;
-  end;
-
-constructor TScriptResult.Create(const APath: string);
-begin
-  inherited Create;
-  FPath := APath;
-end;
-
-function TScriptResult.Invoke(errorCode: HResult; resultObjectAsJson: PWideChar): HResult;
-var
-  S: string;
-begin
-  Result := S_OK;
-  try
-    if resultObjectAsJson <> nil then
-      S := string(resultObjectAsJson)
-    else
-      S := 'null';
-    TFile.AppendAllText(FPath, Format('JS HRESULT=%x result=%s',
-      [Cardinal(errorCode), S]) + sLineBreak, TEncoding.UTF8);
-  except
-    Result := E_FAIL;
-  end;
-end;
-{$ENDIF}
 
 constructor TProbeForm.Create(AOwner: TComponent);
 var
@@ -113,7 +66,14 @@ begin
   FAddress.Parent := Self;
   FAddress.Align := TAlignLayout.Top;
   FAddress.Height := 36;
-  FAddress.Text := 'https://example.com';
+  FAddress.Text := 'example.com';
+  FAddress.OnKeyDown := AddressKeyDown;
+  FWarning := TLabel.Create(Self);
+  FWarning.Parent := Self;
+  FWarning.Align := TAlignLayout.Top;
+  FWarning.Height := 26;
+  FWarning.Text := 'HTTP requested - connection is not encrypted';
+  FWarning.Visible := False;
   FStatus := TLabel.Create(Self);
   FStatus.Parent := Self;
   FStatus.Align := TAlignLayout.Bottom;
@@ -130,13 +90,7 @@ destructor TProbeForm.Destroy;
 begin
   if FTimer <> nil then
     FTimer.Enabled := False;
-  if FBrowser <> nil then
-  begin
-    FBrowser.OnDidStartLoad := nil;
-    FBrowser.OnDidFinishLoad := nil;
-    FBrowser.OnDidFailLoadWithError := nil;
-    FreeAndNil(FBrowser);
-  end;
+  FreeAndNil(FBrowser);
   inherited;
 end;
 
@@ -168,82 +122,59 @@ begin
 end;
 
 procedure TProbeForm.FirstTick(Sender: TObject);
-{$IFDEF MSWINDOWS}
-var
-  Core: ICoreWebView2;
-{$ENDIF}
 begin
   FTimer.Enabled := False;
-  try
-{$IFDEF MSWINDOWS}
-    if FBrowser <> nil then
-    begin
-      if FLoaded and Supports(FBrowser, ICoreWebView2, Core) then
-      begin
-        Log('Native WebView2 ready');
-        LoadTestPage;
-      end
-      else
-      begin
-        Inc(FReadyTicks);
-        if FReadyTicks >= 60 then
-          Log('Initialization timed out: WebView2 did not become ready')
-        else
-          FTimer.Enabled := True;
-      end;
-      Exit;
-    end;
-{$ENDIF}
-{$IFDEF MSWINDOWS}
-    SetWebView2Path(TPath.Combine(ExtractFilePath(ParamStr(0)), 'WebView2Loader.dll'));
-    if not CheckWebView2Loaded then
-      raise Exception.Create('RuntimeMissing: WebView2Loader.dll is unavailable');
-    TGlobalEdgeBrowserSettings.UserDataFolder := TPath.Combine(TPath.GetHomePath,
-      'AelitaWebView-ProbeProfile');
-{$ENDIF}
-{$IFDEF LINUX}
-    FBrowser := TWebKit41.Create(Self);
-{$ELSE}
-    FBrowser := TWebBrowser.Create(Self);
-{$ENDIF}
-{$IFDEF MSWINDOWS}
-    FBrowser.WindowsEngine := TWindowsEngine.EdgeOnly;
-{$ENDIF}
-    FBrowser.Parent := Self;
-    FBrowser.Align := TAlignLayout.Client;
-{$IFDEF LINUX}
-    FBrowser.Initialize;
-{$ENDIF}
-    FBrowser.OnDidStartLoad := Started;
-    FBrowser.OnDidFinishLoad := Finished;
-    FBrowser.OnDidFailLoadWithError := Failed;
-    Log('Native browser created');
-{$IFDEF MSWINDOWS}
-    FBrowser.Navigate('about:blank');
-    FTimer.Enabled := True;
-{$ELSE}
-    LoadTestPage;
-{$ENDIF}
-  except
-    on E: Exception do
-    begin
-      FreeAndNil(FBrowser);
-      Log('Initialization failed: ' + E.Message);
-    end;
-  end;
+  FBrowser := TAelitaWebView.Create(Self);
+  FBrowser.Parent := Self;
+  FBrowser.Align := TAlignLayout.Client;
+  FBrowser.OnReady := Ready;
+  FBrowser.OnNavigationStarted := Started;
+  FBrowser.OnNavigationFinished := Finished;
+  FBrowser.OnError := Failed;
+  FBrowser.Initialize;
+end;
+
+procedure TProbeForm.Ready(Sender: TObject);
+begin
+  Log('Engine ready');
+  LoadTestPage;
 end;
 
 procedure TProbeForm.LoadTestPage;
 begin
   FLoaded := False;
+  FWarning.Visible := False;
   FAutoScript := True;
-  FBrowser.LoadFromStrings('<!doctype html><html><head><meta charset="utf-8">' +
+  FBrowser.LoadHTML('<!doctype html><html><head><meta charset="utf-8">' +
     '<title>Aelita probe</title></head><body style="font:20px sans-serif;padding:32px">' +
     '<h1>Native WebView is alive</h1><p id="result">JavaScript pending</p>' +
     '<input placeholder="Type here: focus and keyboard test" style="width:80%">' +
     '<p><button onclick="this.textContent=''DOM click OK''">DOM button</button></p>' +
     '<a href="https://example.com">HTTPS navigation test</a>' +
     '</body></html>', 'https://aelita.invalid/');
+end;
+
+procedure TProbeForm.AddressKeyDown(Sender: TObject; var Key: Word;
+  var KeyChar: WideChar; Shift: TShiftState);
+begin
+  if Key <> vkReturn then Exit;
+  Key := 0;
+  KeyChar := #0;
+  OpenAddress;
+end;
+
+procedure TProbeForm.OpenAddress;
+begin
+  if FBrowser = nil then Exit;
+  try
+    FAddress.Text := NormalizeAddress(FAddress.Text);
+    FWarning.Visible := FAddress.Text.StartsWith('http://');
+    FAutoScript := False;
+    FBrowser.Navigate(FAddress.Text);
+  except
+    on E: EArgumentException do Log('Invalid HTTP or HTTPS address');
+    on E: Exception do Log('Navigation failed: ' + E.ClassName);
+  end;
 end;
 
 procedure TProbeForm.ActionClick(Sender: TObject);
@@ -258,12 +189,7 @@ begin
       3: FBrowser.Reload;
       4: FBrowser.Stop;
       5: RunTestScript;
-      6:
-        begin
-          if not FAddress.Text.StartsWith('https://', True) then
-            raise Exception.Create('This probe accepts HTTPS URLs only');
-          FBrowser.Navigate(FAddress.Text);
-        end;
+      6: OpenAddress;
     end;
   except
     on E: Exception do Log('Operation failed: ' + E.ClassName);
@@ -271,23 +197,21 @@ begin
 end;
 
 procedure TProbeForm.RunTestScript;
-{$IFDEF MSWINDOWS}
 var
-  Core: ICoreWebView2;
-{$ENDIF}
+  Path: string;
 begin
   if not FLoaded then Exit;
-{$IFDEF MSWINDOWS}
-  if not Supports(FBrowser, ICoreWebView2, Core) then
-    raise Exception.Create('EngineNotReady: native WebView2 interface missing');
-  OleCheck(Core.ExecuteScript(
-    '(()=>{const e=document.getElementById("result");if(e)e.textContent="JS OK: 42";return {value:6*7,hasElement:!!e,title:document.title};})()',
-    TScriptResult.Create(FLogPath)));
-  Log('JavaScript submitted; JSON result goes to log');
-{$ELSE}
-  FBrowser.EvaluateJavaScript('(()=>{const e=document.getElementById("result");if(e)e.textContent="JS OK: 42";return {value:6*7,hasElement:!!e,title:document.title};})()');
-  Log('JavaScript submitted; native WebKitGTK JSON result goes to log');
-{$ENDIF}
+  Path := FLogPath;
+  FBrowser.ExecuteJavaScript(
+    '(()=>{const e=document.getElementById("result");if(e)e.textContent="JS OK: "+(6*7);return {value:6*7,hasElement:!!e};})()',
+    procedure(const Reply: TJavaScriptResult)
+    var
+      Text: string;
+    begin
+      if Reply.Succeeded then Text := 'JS result=' + Reply.JSON
+      else Text := 'JS error=' + IntToStr(Ord(Reply.Error.Code));
+      TFile.AppendAllText(Path, Text + sLineBreak, TEncoding.UTF8);
+    end);
 end;
 
 procedure TProbeForm.Started(Sender: TObject);
@@ -311,10 +235,10 @@ begin
   end;
 end;
 
-procedure TProbeForm.Failed(Sender: TObject);
+procedure TProbeForm.Failed(Sender: TObject; const Error: TBrowserError);
 begin
   FLoaded := False;
-  Log('Navigation failed');
+  Log(Error.Message);
 end;
 
 end.

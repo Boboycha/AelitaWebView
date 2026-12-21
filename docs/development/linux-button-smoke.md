@@ -14,7 +14,7 @@ Linux64 / Release успешно собран с установленным по
 
 Для повторной сборки в `cmd.exe` задайте `FMXLinuxLib` равным каталогу `Lib\23.0\Release` вашей установки FMXLinux, затем запустите `build-linux.cmd`. Установщик зарегистрировал IDE Expert, но в проверенном Linux Library Path путь к DCU отсутствовал, поэтому при проверке он передавался через эту переменную.
 
-Файл на Rocky: `~/PAServer/scratch-dir/nbhas-Rocky-10.2/LinuxButtonSmoke`. Остановить запущенную проверку можно закрытием окна или командой `systemctl --user stop aelita-button-smoke`. Автозапуск тестового приложения не настраивался.
+Файл на Rocky: `~/PAServer/scratch-dir/<user>-Rocky-10.2/LinuxButtonSmoke`. Остановить запущенную проверку можно закрытием окна или командой `systemctl --user stop aelita-button-smoke`. Автозапуск тестового приложения не настраивался.
 
 ## Сборка и запуск
 

@@ -1,4 +1,4 @@
-unit Probe.WebKit41;
+unit Aelita.WebView.WebKit41;
 
 // Experimental GTK3 host. This is a PoC, not the SDK platform adapter.
 interface
@@ -37,7 +37,7 @@ type
 
 implementation
 
-uses System.IOUtils, System.Math, FMX.Forms, FMX.Platform.Linux;
+uses System.Math, FMX.Forms, FMX.Platform.Linux, FMUX.Api;
 
 type
   PGError = ^TGError;
@@ -48,7 +48,6 @@ type
   end;
   PScriptData = ^TScriptData;
   TScriptData = record
-    LogPath: string;
     Callback: TProc<string, string>;
   end;
 
@@ -96,10 +95,15 @@ begin
   if GtkLib = 0 then GtkLib := LoadLibrary('libgtk-3.so.0');
   if ObjLib = 0 then ObjLib := LoadLibrary('libgobject-2.0.so.0');
   if GLib = 0 then GLib := LoadLibrary('libglib-2.0.so.0');
+{$IFDEF AELITA_WEBKIT40}
+  if WebLib = 0 then WebLib := LoadLibrary('libwebkit2gtk-4.0.so.37');
+  if JSLib = 0 then JSLib := LoadLibrary('libjavascriptcoregtk-4.0.so.18');
+{$ELSE}
   if WebLib = 0 then WebLib := LoadLibrary('libwebkit2gtk-4.1.so.0');
   if JSLib = 0 then JSLib := LoadLibrary('libjavascriptcoregtk-4.1.so.0');
+{$ENDIF}
   if (GtkLib=0) or (ObjLib=0) or (GLib=0) or (WebLib=0) or (JSLib=0) then
-    raise Exception.Create('RuntimeMissing: GTK3 / WebKitGTK 4.1 libraries unavailable');
+    raise Exception.Create('RuntimeMissing: GTK3 / WebKitGTK libraries unavailable');
   Bind(GtkLib,'gtk_widget_get_parent',gtk_widget_get_parent);
   Bind(GtkLib,'gtk_fixed_get_type',gtk_fixed_get_type);
   Bind(GtkLib,'gtk_layout_get_type',gtk_layout_get_type);
@@ -170,7 +174,7 @@ var
   Error: PGError;
   Value: Pointer;
   JSON: PAnsiChar;
-  S, ResultJSON, ErrorText: string;
+  ResultJSON, ErrorText: string;
   Callback: TProc<string, string>;
 begin
   State := PScriptData(Data);
@@ -184,7 +188,6 @@ begin
       if Error <> nil then
       begin
         ErrorText := 'JavaScriptFailed: native code=' + IntToStr(Error.Code);
-        S := ErrorText;
       end
       else if Value <> nil then
       begin
@@ -192,23 +195,15 @@ begin
         if JSON <> nil then
         begin
           ResultJSON := UTF8ToString(JSON);
-          S := 'JS result=' + ResultJSON;
         end
         else
         begin
           ErrorText := 'JavaScriptResultNotSerializable';
-          S := ErrorText;
         end;
       end
       else
       begin
         ErrorText := 'JavaScriptFailed: no value';
-        S := ErrorText;
-      end;
-      try
-        TFile.AppendAllText(State.LogPath, S + sLineBreak, TEncoding.UTF8);
-      except
-        // Diagnostic I/O must not suppress completion.
       end;
     finally
       if JSON <> nil then g_free(JSON);
@@ -299,7 +294,6 @@ var Data: PScriptData;
 begin
   RequireReady;
   New(Data);
-  Data.LogPath := TPath.Combine(TPath.GetHomePath,'AelitaWebViewProbe.log');
   Data.Callback := Callback;
   webkit_web_view_evaluate_javascript(FView,PAnsiChar(UTF8String(Script)),-1,
     nil,nil,nil,@ScriptFinished,Data);
